@@ -3,216 +3,207 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-database-blue)
 ![Docker](https://img.shields.io/badge/Docker-containerized-blue)
 
-# IoT Telemetry Platform (Backend System Prototype)
+# IoT Telemetry Platform (Backend + Analytics + Dashboard)
 
 ## Overview
 
-This project is a backend system prototype designed to simulate an IoT telemetry platform.
-It demonstrates how devices can authenticate with an API, send telemetry data, and store it in a scalable backend architecture using FastAPI, PostgreSQL, and Docker.
+This project is a **full backend system for an IoT telemetry platform**, extended with analytics, background processing, and a live dashboard.
 
-The system was built to showcase backend engineering concepts, including:
+It demonstrates how devices can securely send telemetry data, how that data is processed and aggregated, and how it can be visualized in real time.
 
-* REST API design
-* device authentication using API keys
-* relational database modelling
-* telemetry ingestion
-* data retention policies
-* structured logging
-* containerised database deployment
-
-Rather than focusing on a user interface, the project focuses on **system architecture and backend design**.
+The system focuses on **backend engineering, data processing, and system design**, rather than complex frontend frameworks.
 
 ---
 
-## Project Structure
+## Program Screenshots
 
-```
-app/
-│
-├── main.py           API endpoints
-├── models.py         SQLAlchemy database models
-├── schemas.py        Pydantic API schemas
-├── database.py       Database configuration
-└── security.py       Password hashing utilities
+FastAPI:
+![FastAPI](images/FastAPI.jpg)
 
-device_simulator.py   Simulated IoT device sending telemetry
-docker-compose.yml    PostgreSQL container configuration
-requirements.txt      Python dependencies
-README.md             Project documentation
-```
+Dashboard Login:
+![Dashboard](images/Login.jpg)
+
+Dashboard Visualization:
+![Dashboard](images/Graph.jpg)
+
+---
+
+## Key Features
+
+### 🔐 Authentication & Security
+
+* JWT-based user authentication
+* Device authentication using API keys
+* Ownership-based access control
+
+---
+
+### 📡 Telemetry Ingestion
+
+* Devices send telemetry via REST API
+* Supports multiple metric types (temperature, humidity, battery, etc.)
+* Timestamped data stored in PostgreSQL
+
+---
+
+### 📊 Time-Series Analytics
+
+* Dynamic time bucketing (e.g. 5-minute intervals)
+* Aggregations per metric:
+
+  * average
+  * min / max
+  * count
+* Gap filling for missing data
+* Pagination support
+
+---
+
+### 📈 Live Dashboard
+
+* HTML + Chart.js frontend
+* Multi-metric visualization
+* Auto-refresh (real-time feel)
+* Correct handling of missing data (no fake zeros)
+
+---
+
+### ⚙️ Background Workers
+
+* APScheduler-based background jobs
+* Automated telemetry cleanup (retention policy)
+* Efficient bulk deletion queries
 
 ---
 
 ## Architecture
 
-The system models a typical IoT data pipeline:
+```
+API Layer (FastAPI)
+│
+├── Auth (JWT + API keys)
+├── Devices
+├── Telemetry
+└── Analytics
+│
+↓
+Business Logic
+│
+├── Ownership validation
+├── Time-series aggregation
+├── Gap filling
+└── Retention logic
+│
+↓
+Workers
+│
+└── Cleanup scheduler
+│
+↓
+Database (PostgreSQL + SQLAlchemy)
+│
+↓
+Frontend (HTML + Chart.js dashboard)
+```
 
-User
-→ owns → Device
-→ sends → Telemetry data
-→ stored in → PostgreSQL database
+---
 
-Main components:
-
-* **FastAPI** – API framework handling requests
-* **PostgreSQL** – persistent telemetry storage
-* **SQLAlchemy** – ORM for database interaction
-* **Docker** – containerized database service
-
-System Architecture:
+## System Architecture
 
 ```mermaid
 flowchart LR
 
 Device[IoT Device Simulator]
 API[FastAPI API Server]
-Auth[API Key Authentication]
-Telemetry[Telemetry Ingestion]
-Retention[Data Retention Policy]
+Auth[JWT + API Key Auth]
+Telemetry[Telemetry Processing]
+Stats[Time-Series Analytics]
+Worker[Background Worker]
 DB[(PostgreSQL)]
+Dashboard[Dashboard UI]
 
-Device -->|HTTP Request| API
+Device -->|Telemetry| API
 API --> Auth
 Auth --> Telemetry
 Telemetry --> DB
-Telemetry --> Retention
-Retention --> DB
+Telemetry --> Stats
+Stats --> Dashboard
+Worker --> DB
 ```
 
-### Data Flow
+---
 
-1. A user creates a device.
-2. Each device receives a unique API key.
-3. The device sends telemetry data to the API.
-4. The API authenticates the device using a Bearer token.
-5. Telemetry data is stored in the database.
-6. Older telemetry records are automatically deleted when retention limits are reached.
+## Data Flow
+
+1. User registers and logs in (JWT)
+2. User creates a device
+3. Device receives an API key
+4. Device sends telemetry data
+5. Data is stored in PostgreSQL
+6. Analytics endpoint aggregates time-series data
+7. Dashboard visualizes results
+8. Background worker enforces retention policy
 
 ---
 
-## Database Schema
+## API Highlights
 
-### Users
+### Authentication
 
-Stores registered users.
-
-Fields:
-
-* id
-* username
-* hashed_password
-
-### Devices
-
-Represents IoT devices owned by users.
-
-Fields:
-* id
-* name
-* api_key
-* owner_id
-* last_seen
-
-Relationship:
-
-* one user → many devices
-
-### Telemetry Records
-
-Stores device telemetry data.
-
-Fields:
-
-* id
-* device_id
-* metric_type
-* value
-* timestamp
-
-Relationship:
-
-* one device → many telemetry records
+POST /auth/login
 
 ---
 
-## Device Authentication
-
-Devices authenticate using an API key.
-
-Telemetry requests must include a Bearer token in the header:
-
-Authorization: Bearer <device_api_key>
-
-Requests without a valid API key are rejected.
-
-Possible responses:
-
-* 401 – malformed authorization header
-* 403 – invalid API key
-* 404 – device not found
-
----
-
-## Telemetry Retention Policy
-
-To prevent unlimited data growth, the system limits the number of stored telemetry records per device.
-
-When the number of records exceeds the configured limit:
-
-* the oldest records are automatically deleted
-* only the newest telemetry is retained
-
-This simulates a realistic IoT data retention strategy.
-
----
-
-## API Endpoints
-
-### Users
+### User
 
 POST /users
-Create a new user
 
-GET /users
-Retrieve all users
+GET /users/me
 
 ---
 
 ### Devices
 
 POST /devices
-Create a new device
 
 GET /devices
-List devices and their status
-
-GET /devices/{device_id}/telemetry
-Retrieve telemetry for a device
 
 ---
 
 ### Telemetry
 
+GET /devices/{device_id}/telemetry
+
 POST /devices/{device_id}/telemetry
 
-Submit telemetry data from a device.
+---
 
-Example request:
+### Time-Series Analytics
 
-```
-POST /devices/1/telemetry
-Authorization: Bearer <device_api_key>
-Content-Type: application/json
-```
+GET /devices/{device_id}/stats/timeseries/grouped
 
-Body:
+Supports:
 
-```json
-{
-  "metric_type": "temperature",
-  "value": 22.5
-}
-```
+* time window (`minutes`)
+* bucket size (`bucket`)
+* pagination (`limit`, `offset`)
+* gap-filled results
+
+---
+
+## Dashboard
+
+Access the dashboard:
+
+http://localhost:8000/static/dashboard.html
+
+Features:
+
+* device selection
+* real-time chart
+* multi-metric visualization
+* auto-refresh
+* gap-aware rendering
 
 ---
 
@@ -222,17 +213,19 @@ Body:
 
 * Python
 * Docker
-* PostgreSQL (via Docker)
 
-## Setup
+---
+
+### Setup
 
 1. Clone the repository
 2. Create environment configuration
 
 cp .env.example .env
 
-3.1. Create a virtual environment (.venv)
-3.2. Install dependencies
+3. 1. Create a virtual environment (.venv)
+
+3. 2. Install dependencies
 
 pip install -r requirements.txt
 
@@ -250,34 +243,39 @@ In your web browser at: http://127.0.0.1:8000/docs
 
 ---
 
-## Simulated Device
+### API Docs
 
-The project includes a device simulator that mimics a real IoT device sending telemetry data.
-
-The simulator periodically sends requests to the telemetry endpoint, allowing the system to be tested under continuous telemetry ingestion.
+http://127.0.0.1:8000/docs
 
 ---
 
-## Key Engineering Concepts Demonstrated
+## Simulated Device
 
-* API authentication with headers
+Includes a device simulator that continuously sends telemetry data for realistic testing in `/simulator/device_simulator.py`.
+
+---
+
+## Key Engineering Concepts
+
+* REST API design (FastAPI)
+* JWT authentication
+* API key-based device security
 * relational database modelling
-* background telemetry ingestion
-* controlled error handling
-* realistic telemetry retention logic
-* modular backend architecture
+* time-series data processing
+* aggregation & bucketing
+* gap filling
+* background job scheduling
+* separation of concerns
 
 ---
 
 ## Future Improvements
 
-Possible next iterations:
-
-* user authentication (JWT)
-* telemetry aggregation and statistics endpoints
-* background workers for telemetry cleanup
-* dashboard visualization
-* rate limiting for device requests
+* device status worker (online/offline tracking)
+* caching analytics results
+* role-based access control
+* WebSocket real-time updates
+* distributed ingestion (message queues)
 
 ---
 
@@ -285,4 +283,4 @@ Possible next iterations:
 
 Michal Chojka
 
-*Backend system prototype created as part of a software engineering learning project focused on backend architecture and system design.*
+Backend system built as a portfolio project demonstrating real-world backend architecture, data processing, and system design.

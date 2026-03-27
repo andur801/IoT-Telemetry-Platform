@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>IoT Telemetry Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+
+<body style="font-family: Arial; padding: 20px;">
+
+<h2>IoT Telemetry Dashboard</h2>
+
+<!-- LOGIN -->
+<div>
+    <h3>Login</h3>
+    <input id="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <button onclick="login()">Login</button>
+</div>
+
+<br>
+
+<!-- DEVICE SELECT -->
+<div>
+    <h3>Select Device</h3>
+    <select id="deviceSelect"></select>
+    <button onclick="loadData()">Load Data</button>
+</div>
+
+<br>
+
+<!-- CONTROLS -->
+<div>
+    Minutes: <input id="minutes" value="60" style="width: 60px;">
+    Bucket: <input id="bucket" value="5" style="width: 60px;">
+</div>
+
+<br>
+
+<p>Last update: <span id="lastUpdate">-</span></p>
+
+<!-- CHART -->
+<canvas id="chart" width="900" height="400"></canvas>
+
+<script>
+let token = null;
+let chart = null;
+let autoRefresh = null;
+
+// ------------------ LOGIN ------------------
+async function login() {
+    const email = document.getElementById("email").value;
+    const password = document.getElementById("password").value;
+
+    const response = await fetch("/auth/login", {
+        method: "POST",
+        headers: {"Content-Type": "application/x-www-form-urlencoded"},
+        body: `username=${email}&password=${password}`
+    });
+
+    const data = await response.json();
+
+    if (!data.access_token) {
+        alert("Login failed");
+        return;
+    }
+
+    token = data.access_token;
+
+    alert("Logged in!");
+
+    await loadDevices();
+    startAutoRefresh();
+}
+
+// ------------------ LOAD DEVICES ------------------
+async function loadDevices() {
+    const res = await fetch("/devices", {
+        headers: { "Authorization": "Bearer " + token }
+    });
+
+    const devices = await res.json();
+
+    const select = document.getElementById("deviceSelect");
+    select.innerHTML = "";
+
+    devices.forEach(d => {
+        const option = document.createElement("option");
+        option.value = d.id;
+        option.text = d.name;
+        select.appendChild(option);
+    });
+}
+
+// ------------------ LOAD DATA ------------------
+async function loadData() {
+    const deviceId = document.getElementById("deviceSelect").value;
+    const minutes = document.getElementById("minutes").value;
+    const bucket = document.getElementById("bucket").value;
+
+    if (!deviceId) return;
+
+    document.body.style.cursor = "wait";
+
+    const res = await fetch(
+        `/devices/${deviceId}/stats/timeseries/grouped?minutes=${minutes}&bucket=${bucket}`,
+        {
+            headers: { "Authorization": "Bearer " + token }
+        }
+    );
+
+    const data = await res.json();
+
+    renderChart(data);
+
+    document.body.style.cursor = "default";
+
+    document.getElementById("lastUpdate").innerText =
+        new Date().toLocaleTimeString();
+}
+
+// ------------------ AUTO REFRESH ------------------
+function startAutoRefresh() {
+    if (autoRefresh) clearInterval(autoRefresh);
+
+    autoRefresh = setInterval(() => {
+        const deviceId = document.getElementById("deviceSelect").value;
+
+        if (token && deviceId) {
+            loadData();
+        }
+    }, 5000);
+}
+
+// ------------------ RENDER CHART ------------------
+function renderChart(data) {
+    const ctx = document.getElementById("chart").getContext("2d");
+
+    const datasets = [];
+    let labels = [];
+
+    Object.keys(data).forEach(metric => {
+        const points = data[metric];
+
+        if (labels.length === 0) {
+            labels = points.map(p =>
+                new Date(p.bucket_start).toLocaleTimeString()
+            );
+        }
+
+        datasets.push({
+            label: metric,
+            data: points.map(p => p.avg === null ? null : p.avg),
+            fill: false,
+            spanGaps: false,
+            tension: 0.2
+        });
+    });
+
+    if (chart) {
+        chart.destroy();
+    }
+
+    chart = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: datasets
+        },
+        options: {
+            interaction: {
+                mode: 'index',
+                intersect: false
+            },
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const metric = context.dataset.label;
+                            const index = context.dataIndex;
+                            const point = data[metric][index];
+
+                            return `${metric}: ${
+                                point.avg === null
+                                    ? "no data"
+                                    : point.avg.toFixed(2)
+                            } (count: ${point.count})`;
+                        }
+                    }
+                }
+            }
+        }
+    });
+}
+</script>
+
+</body>
+</html>
