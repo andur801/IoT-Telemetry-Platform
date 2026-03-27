@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 
 from .database import Base
 
-class User(Base):
+#Models for data structure
+class User(Base): #Data structure for Users
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -12,7 +13,7 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
-class Device(Base):
+class Device(Base): #Data structure for Devices
     __tablename__ = "devices"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -27,7 +28,7 @@ class Device(Base):
 
     owner = relationship("User", backref="devices")
 
-class TelemetryRecord(Base):
+class TelemetryRecord(Base): #Data structure for TelemetryRecords
     __tablename__ = "telemetry_records"
 
     id = Column(Integer, primary_key=True, index=True)
